@@ -1,0 +1,52 @@
+#!/bin/zsh
+# 用 GUI frame 连接 Emacs server，server 没启动就先启动。
+#
+# 用法：ecg [@名字] [文件 ...]
+#   ecg                    已有 GUI frame 就切到前台，没有就新建一个
+#   ecg foo.txt bar/       在 GUI frame 里打开文件或目录
+#   ecg @saas foo.txt      连接名为 saas 的 server
+#
+# 「Emacs Client.app」（由 make-ec-app 生成）点击和拖文件进来时都调用这个脚本。
+# 从 Dock / Finder 启动时没有 shell 的环境，所以下面会补上 TMPDIR 和 LANG；
+# PATH 由配置里的 exec-path-from-shell 在 daemon 中补齐。
+
+emacs_dir=/Applications/Emacs.app/Contents/MacOS
+client=$emacs_dir/bin/emacsclient
+name=server
+if [[ $1 == @?* ]]; then
+  name=${1#@}
+  shift
+fi
+
+# emacsclient 按 $TMPDIR/emacs$UID/<名字> 找 socket，TMPDIR 不对就连不上终端里启动的 server
+[[ -n $TMPDIR ]] || export TMPDIR=$(getconf DARWIN_USER_TEMP_DIR)
+[[ -n $LANG ]] || export LANG=en_US.UTF-8
+unset EC_INTENT
+
+"${0:A:h}/eds" "$name" || exit
+
+# 文件路径转成绝对路径（不解析软链接），再转成 elisp 字符串
+files=()
+for f in "$@"; do
+  f=${f:a}
+  f=${f//\\/\\\\}
+  files+=("\"${f//\"/\\\"}\"")
+done
+
+# 找一个可见（含最小化）的顶层 GUI frame，优先当前 frame，排除 child frame
+#（posframe 等）；找到就切到前台、打开参数里的文件（elisp 字符串列表），输出 t
+focus() {
+  "$client" -s "$name" -e "(let* ((gui (lambda (f) (and (display-graphic-p f) (not (frame-parent f)) (frame-visible-p f))))
+       (frame (if (funcall gui (selected-frame)) (selected-frame) (seq-find gui (frame-list)))))
+  (when frame
+    (select-frame-set-input-focus frame)
+    (dolist (file '($*)) (find-file file))
+    t))"
+}
+
+[[ $(focus $files) == t ]] && exit 0
+
+# 没有 GUI frame：用 -c 新建（这样 C-x C-c 只关 frame，不会退出 daemon），
+# 文件交给 -c 打开，之后再把 frame 切到前台
+"$client" -s "$name" -c -n "${@:a}" || exit
+focus >/dev/null

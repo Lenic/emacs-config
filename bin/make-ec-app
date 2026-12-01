@@ -1,0 +1,63 @@
+#!/bin/zsh
+# 生成「Emacs Client.app」：点击时用 GUI frame 连接默认 Emacs server，
+# 把文件拖到图标上（或在 Finder 里用「打开方式」）就在 GUI frame 里打开。
+# 实际逻辑都在同目录的 ecg 里，app 只是一层 AppleScript 外壳。
+#
+# 用法：make-ec-app [输出路径]，默认 ~/Applications/Emacs Client.app
+# 移动了 ~/.emacs.d 之后要重新运行一次（app 里记录的是 ecg 的绝对路径）。
+
+set -e
+
+app=${1:-$HOME/Applications/Emacs Client.app}
+ecg=${0:A:h}/ecg
+emacs_app=/Applications/Emacs.app
+log=$HOME/Library/Logs/ecg.log
+
+# AppleScript 字符串里的 \ 和 " 要转义
+as_quote() { local s=${1//\\/\\\\}; print -r -- "\"${s//\"/\\\"}\"" }
+
+# do shell script 会等到 stdout/stderr 全部关闭才返回，daemon 要是继承了它们
+# 就会一直卡住，所以把输出都重定向到日志文件
+src=$(mktemp -t ec-app).applescript
+cat > $src <<EOF
+on run
+	ecg({})
+end run
+
+on open theItems
+	ecg(theItems)
+end open
+
+on ecg(theItems)
+	set cmd to quoted form of $(as_quote $ecg)
+	repeat with f in theItems
+		set cmd to cmd & " " & quoted form of POSIX path of f
+	end repeat
+	do shell script cmd & " >>" & quoted form of $(as_quote $log) & " 2>&1"
+end ecg
+EOF
+
+mkdir -p ${app:h}
+rm -rf $app
+osacompile -o $app $src
+rm -f $src
+
+plist=$app/Contents/Info.plist
+cp $emacs_app/Contents/Resources/Emacs.icns $app/Contents/Resources/applet.icns
+plutil -replace CFBundleIdentifier -string local.emacs-client $plist
+plutil -replace CFBundleName -string "Emacs Client" $plist
+# 接受任意文件和目录，Finder 的「打开方式」里才会列出它
+plutil -replace CFBundleDocumentTypes -json '[{
+  "CFBundleTypeName": "Any",
+  "CFBundleTypeRole": "Editor",
+  "LSHandlerRank": "Alternate",
+  "LSItemContentTypes": ["public.item", "public.folder"]
+}]' $plist
+
+# 改了 Info.plist 和图标，原来的签名就失效了，重新做 ad-hoc 签名
+codesign --force --deep --sign - $app
+# 让 LaunchServices 重新登记，图标和「打开方式」立即生效
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f $app
+touch $app
+
+print "已生成 $app"
