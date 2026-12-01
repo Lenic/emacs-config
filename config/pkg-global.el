@@ -4,6 +4,19 @@
 (use-package ace-window
   :config
   (setq aw-keys '(?a ?s ?d ?f ?g ?h ?j ?k ?l))
+
+  ;; daemon 同时连着多个终端的 emacsclient（如 Ghostty 和 iTerm2）时，`aw-scope' 默认的
+  ;; global 会把其他终端里的 frame 也列为候选。在 iTerm2 里用 C-x i 选中 Ghostty frame
+  ;; 的窗口后，selected frame 属于 Ghostty，键盘输入却还来自 iTerm2，接着 M-x 就会去
+  ;; 另一个终端上读 minibuffer，触发「Terminal N is locked」并泄漏 minibuffer 层级，之后
+  ;; 所有命令都报「Command attempted to use minibuffer while in minibuffer」。
+  ;; 键盘焦点没法跨终端转移，这里只保留和当前 frame 同一终端的窗口作为候选
+  (defun my/aw-same-terminal-windows (windows)
+    "只保留 WINDOWS 中和当前 frame 处于同一终端的窗口。"
+    (let ((term (frame-terminal)))
+      (seq-filter (lambda (w) (eq (frame-terminal (window-frame w)) term))
+                  windows)))
+  (advice-add 'aw-window-list :filter-return #'my/aw-same-terminal-windows)
   :bind
   ("C-x i" . ace-window))
 
