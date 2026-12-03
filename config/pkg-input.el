@@ -3,12 +3,17 @@
 ;; 设置光标颜色：同步兼容 PYIM 的光标颜色设置
 (defun my/pyim-indicator-with-cursor-color (input-method chinese-input-p)
   "Set cursor color according to current input method."
-  (set-cursor-color
-   (if (and (equal input-method "pyim") chinese-input-p)
-       ;; pyim 输入中文时的颜色
-       "#88E098"
-     ;; pyim 关闭或输入英文时的颜色
-     "#6CA8F0")))
+  (let ((color (if (and (equal input-method "pyim") chinese-input-p)
+                   ;; pyim 输入中文时的颜色
+                   "#88E098"
+                 ;; pyim 关闭或输入英文时的颜色
+                 "#6CA8F0")))
+    ;; 指示器每 0.4 秒调用一次。图形界面下颜色没变就不重复设置，避免无谓的帧刷新；
+    ;; 终端下必须照常调用：pkg-terminal.el 靠它把颜色重新同步到终端（主题切换、
+    ;; 挂起恢复、同一终端切换 frame 后），并且已经按终端去重，不会重复发送转义序列。
+    (unless (and (display-graphic-p)
+                 (equal color (frame-parameter nil 'cursor-color)))
+      (set-cursor-color color))))
 
 ;; 同 `pyim-probe-dynamic-english'，但在行首（缩进之前）不再向上一行查找字符，
 ;; 即换行后不继承上一行末尾的中英文状态，强制使用英文
@@ -53,10 +58,16 @@
 ;; pyim 会在当前 buffer 里按拼音前缀搜索词条（候选后标 (buf)），
 ;; 比如 bmli 会把 buffer 中的「变量」(bian-liang) 也找出来。
 ;; 这里只保留拼音与输入完全一致的词条（多音字任一读音匹配即可）。
+;; 双拼方法内部会再以全拼方案调用一次本函数，过滤交给内层那次，外层直接返回。
 (defun my/pyim-candidates-exact-buffer-words (orig imobjs scheme)
   "Filter buffer-searched words from ORIG to those whose pinyin match IMOBJS exactly."
-  (let ((words (funcall orig imobjs scheme))
-        (code (string-join (pyim-codes-create (car imobjs) (pyim-scheme-get 'quanpin)) "-")))
+  (if (pyim-scheme-shuangpin-p scheme)
+      (funcall orig imobjs scheme)
+    (my/pyim--exact-buffer-words (funcall orig imobjs scheme) imobjs)))
+
+(defun my/pyim--exact-buffer-words (words imobjs)
+  "只保留 WORDS 中拼音与 IMOBJS 完全一致的词条。"
+  (let ((code (string-join (pyim-codes-create (car imobjs) (pyim-scheme-get 'quanpin)) "-")))
     (cl-remove-if-not
      (lambda (word) (member code (pyim-cstring-to-pinyin word nil "-" t)))
      words)))
@@ -104,6 +115,12 @@
     (if (zerop (hash-table-count blocked))
         words
       (cl-remove-if (lambda (word) (gethash word blocked)) words))))
+
+(defun my/pyim-filter-blocked-words-limit-time (orig imobjs scheme)
+  "同 `my/pyim-filter-blocked-words'，但双拼时交给内层的全拼调用过滤，避免重复。"
+  (if (pyim-scheme-shuangpin-p scheme)
+      (funcall orig imobjs scheme)
+    (my/pyim-filter-blocked-words orig imobjs scheme)))
 
 (defun my/pyim-unblock-word (word)
   "把 WORD 从 pyim 删词黑名单中移除，让它重新出现在候选中。"
@@ -229,6 +246,9 @@
 ;; 输入法设置
 (use-package pyim
   :commands pyim-convert-string-at-point
+  :init
+  ;; 设置使用拼音输入法；放在 :init 里，pyim 加载前第一次按 C-\ 也不会提示选择输入法
+  (setq default-input-method "pyim")
   :custom
   ;; 个人词库；基础词库由 `my/pyim-setup-dicts' 添加
   (pyim-dicts `((:name "mine" :file ,(expand-file-name "pyim/mine.pyim" user-emacs-directory))))
@@ -243,9 +263,7 @@
   (advice-add 'pyim-process-select-word :around #'my/pyim--defer-create-word-in-select)
   (advice-add 'pyim-process-create-word :around #'my/pyim--deferred-create-word)
   (advice-add 'pyim-candidates-create :around #'my/pyim-filter-blocked-words)
-  (advice-add 'pyim-candidates-create-limit-time :around #'my/pyim-filter-blocked-words)
-  ;; 设置使用拼音输入法
-  (setq default-input-method "pyim")
+  (advice-add 'pyim-candidates-create-limit-time :around #'my/pyim-filter-blocked-words-limit-time)
   ;; 使用微软双拼
   (setq pyim-default-scheme 'microsoft-shuangpin)
   ;; 设置不使用模糊拼音
