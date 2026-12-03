@@ -78,7 +78,7 @@ end if" action tty))))
           (or (getenv "ITERM_PROFILE" (car (frames-on-display-list terminal)))
               "Default"))
          (my/term--send terminal "\e]1337;SetProfile=Emacs\a")))
-      (my/term--send-cursor-color terminal (my/term--default-cursor-color))
+      (my/term--send-cursor-color terminal (my/term--default-cursor-color terminal))
       (my/term--send-background terminal))))
 
 (defun my/term-deactivate (&optional terminal)
@@ -111,9 +111,14 @@ end if" action tty))))
 
 ;;;; 光标颜色
 
-(defun my/term--default-cursor-color ()
-  "默认光标颜色，与 pkg-input.el 中 pyim 关闭时的颜色一致。"
-  "#6CA8F0")
+(defun my/term--default-cursor-color (&optional terminal)
+  "默认光标颜色：当前主题 cursor 面孔的背景色（TERMINAL 上第一个 frame 的）。
+没开 pyim 时光标就是主题色；开着 pyim 时，pkg-input.el 的指示器会再改成中英文的颜色。"
+  (let* ((frame (car (frames-on-display-list terminal)))
+         (color (and frame (face-background 'cursor frame t))))
+    (if (and (stringp color) (not (string-prefix-p "unspecified" color)))
+        color
+      (and frame (face-foreground 'default frame t)))))
 
 (defun my/term--send-cursor-color (terminal color)
   "把 TERMINAL 的光标设成 COLOR；与上次相同时不重复发送。
@@ -152,7 +157,7 @@ pyim 的指示器会周期性调用 `set-cursor-color'，去重可避免反复�
 (defun my/term-sync-colors (&rest _)
   "主题切换后，把所有终端的光标和背景同步为当前主题的颜色。"
   (dolist (term (terminal-list))
-    (my/term--send-cursor-color term (my/term--default-cursor-color))
+    (my/term--send-cursor-color term (my/term--default-cursor-color term))
     (my/term--send-background term)))
 
 ;;;; 挂钩子
