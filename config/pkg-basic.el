@@ -38,12 +38,16 @@
 ;; 却每次复制都卡 1 秒、选区 1 秒后才消失。这里改成只在选区没有激活时才闪
 (setq copy-region-blink-predicate (lambda () (not (region-active-p))))
 
-;; 允许 minibuffer 嵌套。daemon 下同时连着多个 emacsclient frame 时，
-;; 在一个 frame 里读 minibuffer（如 counsel-ibuffer）可能因另一终端被锁报错
-;; 「Terminal N is locked, cannot read from it」，Emacs 31.1 会因此泄漏 minibuffer 层级计数，
-;; 之后 C-x b 等所有命令都报「Command attempted to use minibuffer while in minibuffer」，
-;; 且 top-level 也恢复不了。打开嵌套后不再做这个检查，命令仍可正常使用
-;; (setq enable-recursive-minibuffers nil)
+;; daemon 同时连着多个终端的 emacsclient（如 iTerm2 和 Ghostty）时，用 ace-window 从 iTerm2
+;; 跳到 Ghostty 的 frame 后，selected frame 属于 Ghostty，键盘输入却仍来自 iTerm2。
+;; 默认情况下 M-x 等命令打开 minibuffer 时 Emacs 会进入单键盘模式，只读 minibuffer 所在
+;; 终端（Ghostty）的输入，iTerm2 里敲什么都没反应；出错时 Emacs 31.1 还会泄漏 minibuffer
+;; 层级，之后所有命令都报「Command attempted to use minibuffer while in minibuffer」。
+;; 所有终端都是同一个人在同一台电脑上用，打开这个选项把各终端的键盘视为同一个：
+;; minibuffer 开在光标所在的 frame 上，在哪个终端打字都能输入。
+;; 注意：minibuffer 在另一个终端上时，C-g 要以 Kitty 键盘协议的按键序列到达（kkp 已开启）
+;; 才能退出；终端发出原始的 C-g 会被当作中断，只提示 Quit 而退不出 minibuffer
+(setq multiple-terminals-merge-keyboards t)
 
 ;; 设置平滑滚动
 (setq scroll-step            1
