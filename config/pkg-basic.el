@@ -63,6 +63,15 @@
 (when (daemonp)
   (xterm-mouse-mode -1))
 
+;; 终端（TUI）里窗口之间的竖直分隔线默认用 ASCII 的 `|' 画，字形上下不顶格，
+;; 逐行拼起来是断开的虚线。换成制表符 U+2502（│），它在终端字体里撑满整个字符高度，
+;; 上下行能连成一条实线。GUI frame 不用这个 glyph 画分隔线，不受影响；
+;; `standard-display-table' 是全局的，daemon 下之后新建的终端 frame 也会生效。
+(unless standard-display-table
+  (setq standard-display-table (make-display-table)))
+(set-display-table-slot standard-display-table 'vertical-border
+                        (make-glyph-code ?│))
+
 ;; 保持鼠标所在行数不变屏幕向下滚动一行
 (global-set-key (kbd "M-n") 'scroll-up-line)
 
