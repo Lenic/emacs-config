@@ -117,7 +117,7 @@
 (use-package separedit
   :commands separedit
   :config
-  (setq separedit-default-mode 'markdown-mode))
+  (setq separedit-default-mode 'markdown-ts-mode))
 
 ;; 添加选区扩展功能插件
 (use-package expand-region

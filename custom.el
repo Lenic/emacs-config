@@ -13,14 +13,14 @@
                 dockerfile-mode emmet-mode exec-path-from-shell
                 expand-region flycheck git-gutter git-timemachine
                 htmlize lsp-mode lsp-ui magit markdown-mode
-                multiple-cursors neotree orderless prettier-js
-                projectile pyim pyim-basedict reformatter rg separedit
-                spacemacs-theme string-inflection symbol-overlay
-                treesit-auto undo-tree web-mode wgrep xclip yafolding
-                yaml-mode yasnippet zenburn-theme)))
+                markdown-ts-appear multiple-cursors neotree orderless
+                prettier-js projectile pyim pyim-basedict reformatter
+                rg separedit spacemacs-theme string-inflection
+                symbol-overlay treesit-auto undo-tree web-mode wgrep
+                xclip yafolding yaml-mode yasnippet zenburn-theme)))
 (custom-set-faces
  ;; custom-set-faces was added by Custom.
  ;; If you edit it by hand, you could mess it up, so be careful.
  ;; Your init file should contain only one such instance.
  ;; If there is more than one, they won't work right.
- )
+ '(region ((t (:background "#5F5F5F" :extend t)))))
