@@ -9,9 +9,4 @@
 (use-package yaml-mode
   :commands yaml-mode)
 
-(use-package csv-mode
-  :mode "\\.csv\\'"
-  :hook
-  (csv-mode . csv-align-mode))
-
 (provide 'pkg-lang)

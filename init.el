@@ -85,3 +85,6 @@
 
 ;; 加载其它语言配置
 (require 'pkg-lang)
+
+;; 加载 csv-mode 配置（单元格完整内容查看与编辑）
+(require 'pkg-csv)
