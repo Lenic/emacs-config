@@ -45,6 +45,23 @@
   ;; global-auto-revert-mode 不处理 dired 这类非文件 buffer，用不到这个定时器
   (dired-sidebar-delay-auto-revert-updates nil)
   :config
+  ;; 和 neotree（" *NeoTree*"）一样，侧边栏 buffer 名以空格开头。Emacs 把这类 buffer 当作
+  ;; 内部 buffer：关闭 buffer 后挑下一个 buffer 时不会选中它（包括 kill-buffer 在 C 代码里的
+  ;; 后备选择），C-x b、C-x k、ivy 等候选列表里也不显示它
+  (advice-add 'dired-sidebar-buffer-name :filter-return
+              (lambda (name) (concat " " name))
+              '((name . my/dired-sidebar-hidden-buffer-name)))
+  ;; 但 font-lock-mode 不会在空格开头的 buffer 里开启，dired 的颜色全靠它，
+  ;; 所以侧边栏里要开启 font-lock 时绕过这条规则
+  (advice-add 'font-lock-mode :after
+              (lambda (&optional arg)
+                (when (and (derived-mode-p 'dired-sidebar-mode)
+                           (not font-lock-mode)
+                           (or (null arg) (eq arg t) (and (numberp arg) (> arg 0))))
+                  (setq font-lock-mode t)
+                  (funcall font-lock-function t)))
+              '((name . my/dired-sidebar-font-lock)))
+
   (keymap-set dired-sidebar-mode-map "<backtab>" #'dired-subtree-up)              ; 跳到所在子树的父目录
   (keymap-set dired-sidebar-mode-map "o" #'my/dired-sidebar-open-in-main-window) ; 在主窗口里打开
 
