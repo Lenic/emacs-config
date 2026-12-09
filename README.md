@@ -26,7 +26,7 @@ My personal Emacs configuration for macOS. I run Emacs as a daemon and connect w
 | --- | --- |
 | `pkg-basic.el` | Basics: font size switching, focusing new frames, isearch, exec-path-from-shell |
 | `pkg-global.el` | General editing: counsel/ivy, amx, rg + wgrep, avy, multiple-cursors, vundo + undo-fu-session, ace-window, clipboard (xclip / clipetty), kkp keyboard protocol, elfeed, and more |
-| `pkg-dired.el` | dired and dirvish |
+| `pkg-dired.el` | dired and dired-sidebar |
 | `pkg-dev.el` | Development: treesit-auto (with the Vue grammar and a cache for its readiness check), projectile, magit, git-gutter, yasnippet, expand-region, dap-mode, ediff, and more. Also loads `pkg-web` and `pkg-lsp` |
 | `pkg-web.el` | Front end: web-mode, vue-ts-mode, json-ts-mode, emmet, prettier, flycheck, lsp-tailwindcss, reformatter |
 | `pkg-lsp.el` | Completion and LSP: corfu, orderless, lsp-mode, lsp-ui |

@@ -26,7 +26,7 @@ macOS で使っている個人用の Emacs 設定です。Emacs はデーモン�
 | --- | --- |
 | `pkg-basic.el` | 基本設定：フォントサイズの切り替え、新しいフレームへのフォーカス移動、isearch、exec-path-from-shell |
 | `pkg-global.el` | 編集全般：counsel/ivy、amx、rg + wgrep、avy、multiple-cursors、vundo + undo-fu-session、ace-window、クリップボード（xclip / clipetty）、kkp キーボードプロトコル、elfeed など |
-| `pkg-dired.el` | dired と dirvish |
+| `pkg-dired.el` | dired と dired-sidebar |
 | `pkg-dev.el` | 開発まわり：treesit-auto（Vue の文法を追加し、grammar の有無チェックをキャッシュ）、projectile、magit、git-gutter、yasnippet、expand-region、dap-mode、ediff など。`pkg-web` と `pkg-lsp` もここから読み込む |
 | `pkg-web.el` | フロントエンド：web-mode、vue-ts-mode、json-ts-mode、emmet、prettier、flycheck、lsp-tailwindcss、reformatter |
 | `pkg-lsp.el` | 補完と LSP：corfu、orderless、lsp-mode、lsp-ui |

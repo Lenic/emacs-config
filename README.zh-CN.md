@@ -26,7 +26,7 @@
 | --- | --- |
 | `pkg-basic.el` | 基础设置：切换字号、新 frame 自动获得焦点、isearch、exec-path-from-shell |
 | `pkg-global.el` | 通用编辑：counsel/ivy、amx、rg + wgrep、avy、multiple-cursors、vundo + undo-fu-session、ace-window、剪贴板（xclip / clipetty）、kkp 键盘协议、elfeed 等 |
-| `pkg-dired.el` | dired 和 dirvish |
+| `pkg-dired.el` | dired 和 dired-sidebar |
 | `pkg-dev.el` | 开发相关：treesit-auto（加了 Vue 语法，并缓存了 grammar 检查结果）、projectile、magit、git-gutter、yasnippet、expand-region、dap-mode、ediff 等，并加载 `pkg-web` 和 `pkg-lsp` |
 | `pkg-web.el` | 前端：web-mode、vue-ts-mode、json-ts-mode、emmet、prettier、flycheck、lsp-tailwindcss、reformatter |
 | `pkg-lsp.el` | 补全和 LSP：corfu、orderless、lsp-mode、lsp-ui |

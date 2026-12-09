@@ -9,8 +9,8 @@
      "01f347a923dd21661412d4c5a7c7655bf17fb311b57ddbdbd6fce87bd7e58de6"
      default))
  '(package-selected-packages
-   '(ace-window amx avy beacon corfu counsel csv-mode dap-mode dirvish
-                dockerfile-mode emmet-mode exec-path-from-shell
+   '(ace-window amx avy beacon corfu counsel csv-mode dap-mode dired-sidebar
+                dired-subtree dockerfile-mode emmet-mode exec-path-from-shell
                 expand-region flycheck git-gutter git-timemachine
                 htmlize lsp-mode lsp-ui magit markdown-mode
                 markdown-ts-appear multiple-cursors neotree orderless
