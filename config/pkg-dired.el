@@ -64,6 +64,11 @@
 
   (keymap-set dired-sidebar-mode-map "<backtab>" #'dired-subtree-up)              ; 跳到所在子树的父目录
   (keymap-set dired-sidebar-mode-map "o" #'my/dired-sidebar-open-in-main-window) ; 在主窗口里打开
+  ;; 新建、重命名、复制、删除，按键和 neotree 一致，见 my/dired-sidebar-create 上面的说明
+  (keymap-set dired-sidebar-mode-map "C-c C-n" #'my/dired-sidebar-create)
+  (keymap-set dired-sidebar-mode-map "C-c C-r" #'my/dired-sidebar-rename)
+  (keymap-set dired-sidebar-mode-map "C-c C-p" #'my/dired-sidebar-copy)
+  (keymap-set dired-sidebar-mode-map "C-c C-d" #'my/dired-sidebar-delete)
 
   ;; 生成侧边栏用的 dired buffer 时：
   ;; - 用 -A 列出文件，不显示 . 和 ..。dired-sidebar-mode 会重新调用 dired-mode，
@@ -223,6 +228,92 @@
       (if (file-directory-p file)
           (dired file)
         (find-file file)))))
+
+;; 侧边栏里用 TAB 展开的子目录（dired-subtree）不是 dired 的 subdir，dired 自带的新建、重命名
+;; 等命令默认目录始终是顶层目录，新条目也只会加在顶层。下面这组命令按光标所在行操作，
+;; 按键和 neotree 一致：C-c C-n 新建、C-c C-r 重命名、C-c C-p 复制、C-c C-d 删除。
+;; 操作完成后刷新侧边栏（已展开的子目录保持展开），光标移到新条目上
+
+;; 新建的位置：目录行建在该目录里面，文件行建在文件所在目录，其他行（如顶部路径）建在顶层目录
+(defun my/dired-sidebar--target-dir ()
+  (let ((file (dired-get-filename nil t)))
+    (cond ((null file) (expand-file-name default-directory))
+          ((file-directory-p file) (file-name-as-directory file))
+          (t (file-name-directory file)))))
+
+;; 光标所在行的文件或目录，不在文件行上时报错
+(defun my/dired-sidebar--file-at-point ()
+  (or (dired-get-filename nil t)
+      (user-error "光标不在文件或目录上")))
+
+(defun my/dired-sidebar--goto-new (path)
+  (let ((root (expand-file-name default-directory)))
+    (revert-buffer)
+    (dired-sidebar-point-at-file (directory-file-name (expand-file-name path)) root)))
+
+(defun my/dired-sidebar-create (name)
+  "在光标所在位置的目录里新建 NAME：以 / 结尾时新建目录，否则新建空白文件。
+NAME 里可以带子路径，缺少的上级目录会一并创建。"
+  (interactive (list (read-file-name "新建（以 / 结尾为目录）: " (my/dired-sidebar--target-dir))))
+  (let ((path (expand-file-name name)))
+    (when (file-exists-p path)
+      (user-error "已存在：%s" path))
+    (if (directory-name-p name)
+        (make-directory path 'parents)
+      (make-empty-file path 'parents))
+    (my/dired-sidebar--goto-new path)))
+
+(defun my/dired-sidebar-rename (file newname)
+  "把光标所在行的 FILE 重命名（或移动）为 NEWNAME。
+打开着这个文件（或目录下文件）的 buffer 会跟着改名。"
+  (interactive
+   (let ((file (my/dired-sidebar--file-at-point)))
+     (list file (read-file-name (format "重命名 %s 为: " (file-name-nondirectory file))
+                                (file-name-directory file) nil nil
+                                (file-name-nondirectory file)))))
+  (let ((newname (expand-file-name newname)))
+    (when (file-exists-p newname)
+      (user-error "已存在：%s" newname))
+    (make-directory (file-name-directory newname) 'parents)
+    (dired-rename-file file newname nil)
+    (my/dired-sidebar--goto-new newname)))
+
+(defun my/dired-sidebar-copy (file newname)
+  "把光标所在行的 FILE 复制为 NEWNAME，目录会连同内容一起复制。"
+  (interactive
+   (let ((file (my/dired-sidebar--file-at-point)))
+     (list file (read-file-name (format "复制 %s 为: " (file-name-nondirectory file))
+                                (file-name-directory file) nil nil
+                                (file-name-nondirectory file)))))
+  (let ((newname (expand-file-name newname)))
+    (when (file-exists-p newname)
+      (user-error "已存在：%s" newname))
+    (make-directory (file-name-directory newname) 'parents)
+    (let ((dired-recursive-copies 'always))
+      (dired-copy-file file newname nil))
+    (my/dired-sidebar--goto-new newname)))
+
+(defun my/dired-sidebar-delete (file)
+  "删除光标所在行的 FILE，目录连同内容一起删除。删除前确认，
+之后按 dired 的设置询问是否关掉打开着这些文件的 buffer。"
+  (interactive
+   (let ((file (my/dired-sidebar--file-at-point)))
+     (unless (yes-or-no-p (format "%s %s%s? "
+                                  (if delete-by-moving-to-trash "移到废纸篓" "删除")
+                                  (abbreviate-file-name file)
+                                  (if (file-directory-p file) "（目录及其中所有内容）" "")))
+       (user-error "已取消"))
+     (list file)))
+  (let ((line (line-number-at-pos)))
+    (if (and (file-directory-p file) (not (file-symlink-p file)))
+        (delete-directory file t delete-by-moving-to-trash)
+      (delete-file file delete-by-moving-to-trash))
+    (dired-clean-up-after-deletion file)
+    (revert-buffer)
+    ;; 光标留在原来的行附近
+    (goto-char (point-min))
+    (forward-line (1- line))
+    (dired-move-to-filename)))
 
 ;; 在 DIR 下执行 git，返回 (退出码 . 输出)，输出里包含 stderr，失败时可以直接当错误信息显示
 (defun my/dired-sidebar--git (dir &rest args)
