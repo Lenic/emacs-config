@@ -107,36 +107,6 @@ HANDLER 是接收 command 对象（含 \"command\"/\"arguments\"）的处理函�
                 ;; onClick 会变成 `onClick={$1}'），而客户端没开 snippet 时服务器会把这些项整个丢掉，
                 ;; 结果 onClick、className 等属性都补全不出来。这里让 tsserver 直接返回普通文本
                 lsp-clients-typescript-preferences '(:includeCompletionsWithSnippetText :json-false))
-  ;; 设置 lsp-mode-booster 加速
-  (defun lsp-booster--advice-json-parse (old-fn &rest args)
-    "Try to parse bytecode instead of json."
-    (or
-     (when (equal (following-char) ?#)
-       (let ((bytecode (read (current-buffer))))
-         (when (byte-code-function-p bytecode)
-           (funcall bytecode))))
-     (apply old-fn args)))
-  (advice-add (if (progn (require 'json)
-                         (fboundp 'json-parse-buffer))
-                  'json-parse-buffer
-                'json-read)
-              :around
-              #'lsp-booster--advice-json-parse)
-  (defun lsp-booster--advice-final-command (old-fn cmd &optional test?)
-    "Prepend emacs-lsp-booster command to lsp CMD."
-    (let ((orig-result (funcall old-fn cmd test?)))
-      (if (and (not test?)                             ;; for check lsp-server-present?
-               (not (file-remote-p default-directory)) ;; see lsp-resolve-final-command, it would add extra shell wrapper
-               lsp-use-plists
-               (not (functionp 'json-rpc-connection))  ;; native json-rpc
-               (executable-find "emacs-lsp-booster"))
-          (progn
-            (when-let* ((command-from-exec-path (executable-find (car orig-result))))  ;; resolve command from exec-path (in case not found in $PATH)
-              (setcar orig-result command-from-exec-path))
-            (message "Using emacs-lsp-booster for %s!" orig-result)
-            (cons "emacs-lsp-booster" orig-result))
-        orig-result)))
-  (advice-add 'lsp-resolve-final-command :around #'lsp-booster--advice-final-command)
   ;; tailwindcss 只支持全量同步，lsp-mode 会把它的 didChange 攒 1 秒再发，
   ;; 但默认给任何 server 发任何消息前都要先把所有 server 攒着的发出去。每次按键 lsp-mode
   ;; 都会给 volar 发 didChange 和拉取诊断的请求，于是整个文件也跟着发给 tailwindcss，
