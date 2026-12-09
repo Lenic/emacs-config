@@ -436,6 +436,35 @@ WORKTREE 是 worktree 的位置，默认 .config/worktree：相对路径（包�
   (when-let* ((win (dired-sidebar-showing-sidebar-p)))
     (select-window win)))
 
+;; desktop-clear 会关掉名字不在 desktop-clear-preserve-buffers 里的 buffer，侧边栏 buffer
+;; （名字形如 ":~/path/"）也会被关掉，窗口跟着消失。这里临时把当前的侧边栏 buffer
+;; 加进保留列表。之后的 delete-other-windows 因为窗口有 no-delete-other-windows 参数
+;; 不会删掉侧边栏；但当前选中的是侧边栏窗口时 delete-other-windows 会报错，先切到主窗口
+(defvar desktop-clear-preserve-buffers)
+(defun my/desktop-clear-keep-dired-sidebar (orig &rest args)
+  (require 'desktop)
+  (let ((desktop-clear-preserve-buffers
+         (append (mapcar (lambda (buf) (regexp-quote (buffer-name buf)))
+                         (seq-filter (lambda (buf)
+                                       (eq (buffer-local-value 'major-mode buf)
+                                           'dired-sidebar-mode))
+                                     (buffer-list)))
+                 desktop-clear-preserve-buffers)))
+    (when-let* (((window-parameter (selected-window) 'window-side))
+                (win (my/dired-sidebar--main-window)))
+      (select-window win))
+    (apply orig args)))
+(advice-add 'desktop-clear :around #'my/desktop-clear-keep-dired-sidebar)
+
+;; ibuffer 以及基于它的 counsel-ibuffer（C-x C-b）不列出侧边栏 buffer
+(defun my/dired-sidebar-buffer-p (buf)
+  (eq (buffer-local-value 'major-mode buf) 'dired-sidebar-mode))
+(defvar ibuffer-never-show-predicates)
+;; 这个变量定义在 ibuf-ext 里，ibuffer 只在 ibuf-ext 加载过时才按它过滤，所以这里主动加载
+(with-eval-after-load 'ibuffer
+  (require 'ibuf-ext)
+  (add-to-list 'ibuffer-never-show-predicates #'my/dired-sidebar-buffer-p))
+
 ;; 旧的命令名，原来绑定过的按键或习惯用的 M-x 仍然可以用
 (define-obsolete-function-alias 'my/dirvish-side-switch-dir #'my/dired-sidebar-switch-dir "2026-12")
 (define-obsolete-function-alias 'my/find-in-dirvish-side #'my/find-in-dired-sidebar "2026-12")
