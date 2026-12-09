@@ -573,8 +573,4 @@ WORKTREE 是 worktree 的位置，默认 .config/worktree：相对路径（包�
   (require 'ibuf-ext)
   (add-to-list 'ibuffer-never-show-predicates #'my/dired-sidebar-buffer-p))
 
-;; 旧的命令名，原来绑定过的按键或习惯用的 M-x 仍然可以用
-(define-obsolete-function-alias 'my/dirvish-side-switch-dir #'my/dired-sidebar-switch-dir "2026-12")
-(define-obsolete-function-alias 'my/find-in-dirvish-side #'my/find-in-dired-sidebar "2026-12")
-
 (provide 'pkg-dired)
