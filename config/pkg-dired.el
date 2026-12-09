@@ -64,6 +64,9 @@
 
   (keymap-set dired-sidebar-mode-map "<backtab>" #'dired-subtree-up)              ; 跳到所在子树的父目录
   (keymap-set dired-sidebar-mode-map "o" #'my/dired-sidebar-open-in-main-window) ; 在主窗口里打开
+  ;; 刷新目录：dired-sidebar 包装了 revert-buffer-function，刷新后窗口位置不变，
+  ;; dired-subtree 会把已展开的子目录重新插回来
+  (keymap-set dired-sidebar-mode-map "g" #'revert-buffer)
   ;; 新建、重命名、复制、删除，按键和 neotree 一致，见 my/dired-sidebar-create 上面的说明
   (keymap-set dired-sidebar-mode-map "C-c C-n" #'my/dired-sidebar-create)
   (keymap-set dired-sidebar-mode-map "C-c C-r" #'my/dired-sidebar-rename)
