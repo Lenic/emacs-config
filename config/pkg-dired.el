@@ -40,7 +40,7 @@
   (dired-sidebar-no-delete-other-windows t)
   ;; 进入子目录、返回上级目录时复用同一个 buffer，不留下一堆侧边栏 buffer
   (dired-sidebar-use-one-instance t)
-  ;; 切换项目时不自动刷新侧边栏，需要时用 my/find-in-dired-sidebar
+  ;; 切换项目时不自动刷新侧边栏，需要时用 my/reveal-file
   (dired-sidebar-refresh-on-project-switch nil)
   ;; global-auto-revert-mode 不处理 dired 这类非文件 buffer，用不到这个定时器
   (dired-sidebar-delay-auto-revert-updates nil)
@@ -137,7 +137,7 @@
 
   ;; dired 的表头行（"  /path/to/dir:" 以及 total 行）用 overlay 显示成一行缩写后的路径。
   ;; 路径太长时只保留末尾部分，前面用 … 代替。
-  ;; 目录在 C-u my/dired-sidebar-switch-dir 打开的 worktree 里时，
+  ;; 目录在 C-u my/open-dir 打开的 worktree 里时，
   ;; 路径前面加上 worktree 当前的分支名或 commit 短 hash，和项目本身的目录区分开
   (defun my/dired-sidebar-show-dir-header ()
     (when (overlayp my/dired-sidebar--header-ov)
@@ -331,25 +331,6 @@ NAME 里可以带子路径，缺少的上级目录会一并创建。"
   (pcase-let ((`(,code . ,out) (my/dired-sidebar--git dir "rev-parse" "--path-format=absolute" flag)))
     (and (zerop code) (file-truename (file-name-as-directory out)))))
 
-;; worktree 在项目目录里面且没有被忽略时，把它加到 .git/info/exclude 里：只对本地生效，
-;; 不用改项目的 .gitignore。否则 worktree 会出现在项目的未跟踪文件里。
-;; 在 .config 下面时忽略整个 .config，其他位置只忽略 worktree 目录本身
-(defun my/dired-sidebar--ignore-worktree (main worktree)
-  (let ((rel (file-relative-name (file-truename worktree) (file-truename main))))
-    (unless (or (string-prefix-p "../" rel)
-                (file-name-absolute-p rel)
-                (zerop (car (my/dired-sidebar--git main "check-ignore" "-q" rel))))
-      (let ((exclude (expand-file-name
-                      (cdr (my/dired-sidebar--git main "rev-parse" "--git-path" "info/exclude"))
-                      main)))
-        (make-directory (file-name-directory exclude) t)
-        (with-temp-buffer
-          (when (file-exists-p exclude) (insert-file-contents exclude))
-          (goto-char (point-max))
-          (unless (bolp) (insert "\n"))
-          (insert (if (string-prefix-p ".config/" rel) "/.config/" (concat "/" rel)) "\n")
-          (write-region nil nil exclude nil 'silent))))))
-
 ;; 在 WORKTREE 创建项目的 worktree，代码停在项目当前的 commit 上。先 prune 一次，
 ;; 手动删过 worktree 目录时 git 里还留着登记信息，不清掉会创建失败
 (defun my/dired-sidebar--create-worktree (main worktree)
@@ -385,7 +366,7 @@ NAME 里可以带子路径，缺少的上级目录会一并创建。"
       (make-symbolic-link src dst))))
 
 ;; 在 worktree 的 git 目录（主工作区的 .git/worktrees/<名字>/）里放一个标记文件，记录这是
-;; C-u my/dired-sidebar-switch-dir 使用的 worktree，重启 Emacs 后也能识别。删除 worktree 时
+;; C-u my/open-dir 使用的 worktree，重启 Emacs 后也能识别。删除 worktree 时
 ;; git 会连同这个目录一起删掉
 ;; 文件名沿用以前 dirvish-side 时的 "dirvish-side"，已经创建的 worktree 不用重新标记
 (defconst my/dired-sidebar--marker "dirvish-side")
@@ -435,10 +416,22 @@ NAME 里可以带子路径，缺少的上级目录会一并创建。"
         (pcase-let ((`(,code . ,out) (my/dired-sidebar--git root "rev-parse" "--short" "HEAD")))
           (and (zerop code) out))))))
 
+;; worktree 默认放在项目外面的这个目录下，子目录名是项目主目录绝对路径的 hash 加上
+;; 项目目录名，如 10dcf46be4cbbe7b-proj，人工查找时也能认出是哪个项目。
+;; 放在项目里面时 tsconfig.json 之类的配置会把 worktree 里的文件也算进来；
+;; 不放系统临时目录是因为 macOS 每天会删掉里面 3 天没访问过的文件，worktree 会缺文件
+(defvar my/dired-sidebar-worktree-root "~/.config/emacs-worktree/")
+
+(defun my/dired-sidebar--default-worktree (main)
+  (let ((main (file-truename (file-name-as-directory main))))
+    (expand-file-name (concat (substring (secure-hash 'sha1 main) 0 16) "-"
+                              (file-name-nondirectory (directory-file-name main)))
+                      my/dired-sidebar-worktree-root)))
+
 ;; 把 DIR 所在项目的 worktree 切换到 COMMIT，返回 worktree 里和 DIR 对应的目录（该 commit
-;; 里没有这个目录时返回 worktree 根目录）。worktree 的位置是 PATH，默认 .config/worktree：
-;; 相对路径（包括 ../）从项目根目录展开，也可以用 ~/ 或绝对路径。项目根目录取主工作区，
-;; 这样 DIR 本身就在 worktree 里时也能再次切换
+;; 里没有这个目录时返回 worktree 根目录）。worktree 的位置是 PATH，默认见
+;; my/dired-sidebar--default-worktree：相对路径（包括 ../）从项目根目录展开，也可以用 ~/
+;; 或绝对路径。项目根目录取主工作区，这样 DIR 本身就在 worktree 里时也能再次切换
 (defun my/dired-sidebar--checkout-worktree (dir commit &optional path)
   (pcase-let ((`(,code . ,top) (my/dired-sidebar--git dir "rev-parse" "--show-toplevel")))
     (unless (zerop code)
@@ -448,10 +441,11 @@ NAME 里可以带子路径，缺少的上级目录会一并创建。"
                    (goto-char (point-min))
                    (if (re-search-forward "^worktree \\(.+\\)$" nil t) (match-string 1) top)))
            (worktree (file-name-as-directory
-                      (expand-file-name (or path ".config/worktree") main))))
+                      (if path
+                          (expand-file-name path main)
+                        (my/dired-sidebar--default-worktree main)))))
       (when (file-exists-p worktree)
         (my/dired-sidebar--check-worktree main worktree))
-      (my/dired-sidebar--ignore-worktree main worktree)
       (unless (file-exists-p worktree)
         (my/dired-sidebar--create-worktree main worktree))
       (my/dired-sidebar--link-node-modules main worktree)
@@ -493,12 +487,12 @@ NAME 里可以带子路径，缺少的上级目录会一并创建。"
 ;; 写在 use-package 外面，这样 dired-sidebar 还没加载时也能用 M-x 调用。
 ;; 加 C-u 时先输入 commit id 和 worktree 的位置，把项目的 worktree（不存在时自动创建）
 ;; 切换到该 commit 后，在侧边栏里打开 worktree 中对应的目录
-(defun my/dired-sidebar-switch-dir (dir &optional commit worktree)
+(defun my/open-dir (dir &optional commit worktree)
   "在 dired-sidebar 侧边栏中打开目录 DIR，侧边栏没打开时先打开它。
 COMMIT 非空（交互时加 C-u）时，把 DIR 所在项目的 worktree 切换到 COMMIT
 （worktree 不存在时先创建），并打开 worktree 中和 DIR 对应的目录。
-WORKTREE 是 worktree 的位置，默认 .config/worktree：相对路径（包括 ../）
-从项目根目录展开，也可以用 ~/ 或绝对路径。"
+WORKTREE 是 worktree 的位置，默认 ~/.config/emacs-worktree/<项目主目录路径的 hash>-<项目目录名>：
+相对路径（包括 ../）从项目根目录展开，也可以用 ~/ 或绝对路径。"
   (interactive
    ;; 输入时允许嵌套 minibuffer：没有紧跟在 C-y 后面的 M-y 会再打开一个 minibuffer
    ;; 选择 kill-ring 里的内容，默认不允许嵌套，会报错
@@ -507,13 +501,11 @@ WORKTREE 是 worktree 的位置，默认 .config/worktree：相对路径（包�
                     (let ((c (string-trim (read-string "Commit/Branch: "))))
                       (when (string-empty-p c) (user-error "没有输入 commit id 或分支名"))
                       c)))
-          ;; 预先填好默认位置，直接回车确认；清空后回车也用默认位置
+          ;; 直接回车用默认位置（~/.config/emacs-worktree/<hash>-<项目名>）
           (worktree (when commit
-                      (let ((w (string-trim (read-string "Worktree: " ".config/worktree"))))
-                        (unless (string-empty-p w) w))))
-          ;; 没有全局开启 ivy-mode，这里临时用 ivy 补全目录，和 counsel-find-file 的体验一致
-          (completing-read-function #'ivy-completing-read))
-     (require 'ivy)
+                      (let ((w (string-trim (read-string "Worktree (默认 ~/.config/emacs-worktree/<hash>-<项目名>): "))))
+                        (unless (string-empty-p w) w)))))
+     ;; 用原生的 minibuffer 输入目录，可以直接整段编辑、替换路径
      (list (read-directory-name "Directory: ") commit worktree)))
   (require 'dired-sidebar)
   (let ((dir (file-name-as-directory (expand-file-name dir)))
@@ -532,7 +524,7 @@ WORKTREE 是 worktree 的位置，默认 .config/worktree：相对路径（包�
 
 ;; 类似 neotree-find：在侧边栏中定位当前 buffer 的文件并选中侧边栏。
 ;; 文件在侧边栏当前目录下时直接展开到该文件；不在时侧边栏切换到文件所在的项目根目录
-(defun my/find-in-dired-sidebar ()
+(defun my/reveal-file ()
   "在 dired-sidebar 侧边栏中定位当前 buffer 的文件，并选中侧边栏窗口。"
   (interactive)
   (require 'dired-sidebar)
