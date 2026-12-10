@@ -59,6 +59,9 @@
 ;; 加载基础配置
 (require 'pkg-basic)
 
+;; 加载水平滚动配置（只滚动光标所在行、M-F / M-B 按列滚动）
+(require 'pkg-hscroll)
+
 ;; 加载基础全局配置
 (require 'pkg-global)
 
