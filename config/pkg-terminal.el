@@ -5,7 +5,7 @@
 ;; 1. Command 键：Emacs 占用终端时，让终端切到专门的按键配置，把终端自己占用的
 ;;    Command 组合键让给 Emacs 当 Meta；退出、挂起或关闭终端时切回来，
 ;;    所以其他标签页和 shell 不受影响。
-;;    - Ghostty：用 AppleScript 激活 ~/.config/ghostty/config 里的 emacs 按键表
+;;    - Ghostty：用 AppleScript 激活 ~/.config/ghostty/config 里的 e 按键表（表名只用一个字母，Ghostty 激活时会在窗口底部显示表名）
 ;;    - iTerm2：用 OSC 1337 SetProfile 切到「Emacs」profile（键位在 iTerm2 设置里配置），
 ;;      退出时切回启动这个标签页时的 profile（$ITERM_PROFILE）
 ;; 2. 光标颜色、背景色跟随 Emacs 主题（终端里 `set-cursor-color' 只改 frame 参数，
@@ -71,7 +71,7 @@ end if" action tty))))
         ('ghostty
          (let ((tty (my/ghostty--tty terminal)))
            (set-terminal-parameter terminal 'my/ghostty-tty tty)
-           (my/ghostty--perform tty "activate_key_table:emacs")))
+           (my/ghostty--perform tty "activate_key_table:e")))
         ('iterm
          (set-terminal-parameter
           terminal 'my/iterm-profile
