@@ -24,36 +24,37 @@
 
 (defun my/hscroll-step (direction)
   "把光标所在行水平滚动 `my/hscroll-step-columns' 列。
-DIRECTION 为 1 时显示右侧内容，光标移到滚动前屏幕最右边的字符；
-为 -1 时显示左侧内容，光标移到滚动前屏幕最左边的字符。
-这样光标落在刚才视线所在的位置，容易找到。"
+DIRECTION 为 1 时显示右侧内容，为 -1 时显示左侧内容。
+滚动后光标原来的位置仍然可见，光标就留在原处；
+滚出屏幕时，往右看就落到最左侧的字符，往左看就落到最右侧的字符。
+最左/最右都要让开 `hscroll-margin' 列，否则自动水平滚动会把画面又滚回去。"
   (let* (;; 正文一行能显示的字符数：已扣除行号区，以及终端里行尾截断标记 $ 占的一列
          (width (window-max-chars-per-line))
          (old (window-hscroll))
          (col (current-column))
          (eol (save-excursion (end-of-line) (current-column)))
-         ;; 终端里水平滚动后，行首也有一列被截断标记 $ 盖住；GUI 的截断标记在边缘区里
-         (first-visible (if (or (display-graphic-p) (zerop old)) old (1+ old)))
-         (last-visible (+ old width -1))
          ;; 最多滚到行尾贴近窗口右边，不滚进行尾之后的空白
          (limit (max 0 (- eol (- width hscroll-margin 1))))
          (new (max 0 (min (max old limit)
                           (+ old (* direction my/hscroll-step-columns)))))
-         (target (min eol (if (> direction 0) last-visible first-visible))))
-    ;; 光标必须真的移动：`set-window-hscroll' 会暂停自动水平滚动直到光标移动，
-    ;; 暂停期间 current-line 模式失效，整个窗口都会跟着滚。
-    ;; 光标恰好已经在目标字符上时，往滚动方向的反方向挪一列；
-    ;; 若目标是行尾（行尾已在屏幕里），就不滚
-    (when (and (= target col) (/= target eol))
-      (setq target (max 0 (- target direction))))
-    (unless (or (= new old) (= target col))
+         ;; 滚动后光标可以停留、又不会触发自动水平滚动的列范围
+         (left (if (zerop new) 0 (+ new hscroll-margin)))
+         (right (- (+ new width) hscroll-margin 1))
+         (target (min eol (cond ((<= left col right) col)
+                                ((> direction 0) left)
+                                (t right)))))
+    (unless (= new old)
+      ;; 只滚当前行时光标必须真的移动：`set-window-hscroll' 会暂停自动水平滚动，
+      ;; 直到光标位置变化才恢复，暂停期间整个窗口都会跟着滚。
+      ;; 所以光标原地可见时也要挪一列，优先往滚动方向挪
+      (when (and (= target col) my/hscroll-current-line-mode)
+        (let ((ahead (+ col direction))
+              (behind (- col direction)))
+          (setq target (if (and (<= left ahead right) (<= 0 ahead eol))
+                           ahead
+                         behind))))
       (set-window-hscroll nil new)
-      (move-to-column target)
-      ;; 兜底：光标仍在可见区域外时移进来
-      (let ((left (+ new hscroll-margin))
-            (right (- (+ new width) hscroll-margin 1)))
-        (cond ((and (> new 0) (< (current-column) left)) (move-to-column left))
-              ((> (current-column) right) (move-to-column right)))))))
+      (move-to-column target))))
 
 (defun my/hscroll-forward ()
   "光标所在行向左滚动 `my/hscroll-step-columns' 列，显示右侧内容。"
