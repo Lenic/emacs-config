@@ -14,6 +14,18 @@
   ;; `treesit-language-source-alist'，所以在这里装。这段在模式函数体之前执行，
   ;; 第一次打开 .md 时装好就能直接用，不会退回 text-mode。
   ;; 装 grammar 需要 git 和 C 编译器（macOS 上是 Xcode Command Line Tools）。
+  ;;
+  ;; 内置登记的 commit 413285231c（2025-03）的 inline scanner 有 bug：判断标点时
+  ;; 把码点强转成 char，「本」U+672C 截成 0x2C（逗号），被当成标点，于是
+  ;; 「开：**本地**」这类紧贴中文的粗体会被解析成斜体并露出一个 *。
+  ;; 上游 9dca2b6（#200）已修，这里改用包含该修复的 v0.5.4。
+  ;; 旧版本已装好的机器要手动重装一次：M-x treesit-install-language-grammar。
+  (dolist (lang '(markdown markdown-inline))
+    (let ((recipe (assq lang treesit-language-source-alist)))
+      (when recipe
+        (setcdr recipe (list "https://github.com/tree-sitter-grammars/tree-sitter-markdown"
+                             :commit "41ff24a6c775492c543b09228aeb98d1cd2b3a0f"
+                             :source-dir (plist-get (cddr recipe) :source-dir))))))
   (dolist (lang '(markdown markdown-inline))
     (unless (treesit-language-available-p lang)
       (message "正在安装 tree-sitter grammar：%s ..." lang)
