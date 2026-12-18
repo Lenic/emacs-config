@@ -144,7 +144,9 @@ pyim 的指示器会周期性调用 `set-cursor-color'，去重可避免反复�
   "把 TERMINAL 的背景设成当前主题 default 面孔的背景色；与上次相同时不重复发送。"
   (let* ((kind (terminal-parameter terminal 'my/term-kind))
          (frame (car (frames-on-display-list terminal)))
-         (color (and frame (face-background 'default frame t)))
+         ;; 背景透明后 default 面孔是 unspecified-bg，改用透明前记下的主题背景色
+         (color (and frame (or (frame-parameter frame 'my/theme-bg)
+                               (face-background 'default frame t))))
          (rgb (my/term--hex color)))
     (when (and kind rgb
                (not (equal color (terminal-parameter terminal 'my/term-bg))))
@@ -153,6 +155,29 @@ pyim 的指示器会周期性调用 `set-cursor-color'，去重可避免反复�
                      (pcase kind
                        ('ghostty (apply #'format "\e]11;rgb:%02x/%02x/%02x\a" rgb))
                        ('iterm (apply #'format "\e]1337;SetColors=bg=%02x%02x%02x\a" rgb)))))))
+
+;;;; 背景透明
+;; 终端 frame 的 default 面孔背景设成 unspecified-bg，Emacs 不再给字符格子涂背景色，
+;; 露出终端自己的背景（含透明度）。终端背景色仍由上面的 OSC 11 / SetColors 设成主题色，
+;; 所以透明之后的底色还是主题色。
+;;
+;; `set-face-attribute' 改的是 frame 上的面孔，切换主题时 `enable-theme' 会按主题
+;; 重新计算所有 frame 的面孔，把背景改回主题色，所以主题切换后要再执行一次。
+
+(defun my/disable-terminal-background (&optional frame)
+  "让终端 FRAME 使用终端自己的背景；GUI frame 不处理。
+覆盖之前把主题背景色记在 frame 参数 `my/theme-bg' 里，供同步终端背景色使用。"
+  (let ((frame (or frame (selected-frame))))
+    (unless (display-graphic-p frame)
+      (let ((color (face-background 'default frame t)))
+        ;; 已经是 unspecified-bg（重复调用、主题没有重算）时保留上次记下的颜色
+        (when (and (stringp color) (not (string-prefix-p "unspecified" color)))
+          (set-frame-parameter frame 'my/theme-bg color)))
+      (set-face-attribute 'default frame :background "unspecified-bg"))))
+
+(defun my/disable-terminal-background-all (&rest _)
+  "主题切换后，对所有终端 frame 重新执行 `my/disable-terminal-background'。"
+  (mapc #'my/disable-terminal-background (frame-list)))
 
 (defun my/term-sync-colors (&rest _)
   "主题切换后，把所有终端的光标和背景同步为当前主题的颜色。"
@@ -164,7 +189,11 @@ pyim 的指示器会周期性调用 `set-cursor-color'，去重可避免反复�
 
 (advice-add 'set-cursor-color :after #'my/term--after-set-cursor-color)
 (advice-add 'suspend-tty :before #'my/term--before-suspend-tty)
+;; 透明要排在 my/term-sync-colors 之前：先记下新主题的背景色，同步终端时才能读到
+(add-hook 'enable-theme-functions #'my/disable-terminal-background-all -50) ; 主题切换
 (add-hook 'enable-theme-functions #'my/term-sync-colors)            ; 主题切换
+(add-hook 'window-setup-hook #'my/disable-terminal-background)      ; emacs -nw 的初始 frame
+(add-hook 'after-make-frame-functions #'my/disable-terminal-background) ; 新 frame（含 emacsclient -t）
 (add-hook 'tty-setup-hook #'my/term-activate)                       ; 新终端（含 emacsclient -t）
 (add-hook 'resume-tty-functions #'my/term-activate)                 ; emacsclient 终端恢复
 (add-hook 'suspend-hook #'my/term-deactivate)                       ; emacs -nw 下 C-z
