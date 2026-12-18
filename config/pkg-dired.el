@@ -522,6 +522,18 @@ WORKTREE 是 worktree 的位置，默认 ~/.config/emacs-worktree/<项目主目�
       (unless win
         (select-window (dired-sidebar-showing-sidebar-p))))))
 
+;; 类似 neotree-projectile-action：从 projectile 记录的项目里选一个，在侧边栏中打开。
+;; 列出全部已知项目（包括当前项目），方便把侧边栏切回当前项目。不绑快捷键，用 M-x 调用
+(defun my/open-project ()
+  "从 projectile 记录的项目中选择一个，在 dired-sidebar 侧边栏中打开。"
+  (interactive)
+  ;; projectile 是延迟加载的，require 时会执行 use-package 的 :config，
+  ;; 开启 projectile-mode 并读取已知项目列表
+  (require 'projectile)
+  (let ((projects (projectile-known-projects)))
+    (unless projects (user-error "projectile 还没有记录任何项目"))
+    (my/open-dir (projectile-completing-read "Project: " projects))))
+
 ;; 类似 neotree-find：在侧边栏中定位当前 buffer 的文件并选中侧边栏。
 ;; 文件在侧边栏当前目录下时直接展开到该文件；不在时侧边栏切换到文件所在的项目根目录
 (defun my/reveal-file ()
